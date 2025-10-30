@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF/PPTX → JPG ZIP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <header class="header">
+    <div class="brand">
+      <div class="logo">🖼️</div>
+      <div class="title">ConvertLab</div>
+    </div>
+    <div class="tag">Dark • Futurista</div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h1>Converter PDF/PPTX → JPG (ZIP)</h1>
+      <p class="subtitle">Arraste e solte o arquivo aqui ou clique para selecionar.<br>Assim que terminar, o download do ZIP começa <b>automaticamente</b>.</p>
+
+      <form id="uploadForm">
+        <label id="dropzone" for="file">
+          <input id="file" name="file" type="file" accept=".pdf,.pptx" hidden>
+          <div class="dz-icon">⬆</div>
+          <div class="dz-text">
+            Solte o arquivo aqui
+            <span class="hint">PDF ou PPTX até 200MB</span>
+          </div>
+        </label>
+
+        <div id="progress" class="progress hidden">
+          <div id="bar" class="bar"></div>
+        </div>
+
+        <div id="status" class="status"></div>
+      </form>
+
+      <footer class="note">
+        Dica: PPTX requer <code>LibreOffice</code> instalado no servidor para conversão.
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file');
+    const statusEl = document.getElementById('status');
+    const progress = document.getElementById('progress');
+    const bar = document.getElementById('bar');
+
+    function setStatus(msg, type='info') {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + type;
+    }
+
+    function upload(file) {
+      if (!file) return;
+      setStatus('Enviando…', 'info');
+      progress.classList.remove('hidden');
+      bar.style.width = '0%';
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/upload', true);
+      xhr.responseType = 'blob';
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          bar.style.width = pct + '%';
+        }
+      };
+
+      xhr.onload = function() {
+        if (xhr.status === 200) {
+          // Trigger auto download
+          const blob = xhr.response;
+          const dispo = xhr.getResponseHeader('Content-Disposition') || '';
+          const match = dispo.match(/filename="?(.*?)"?$/);
+          const filename = match ? match[1] : 'imagens.zip';
+
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          setStatus('Conversão concluída. Download iniciado!', 'success');
+          bar.style.width = '100%';
+        } else {
+          // Try to parse JSON error
+          let reader = new FileReader();
+          reader.onload = function() {
+            try {
+              const j = JSON.parse(reader.result);
+              setStatus(j.error || 'Erro no servidor.', 'error');
+            } catch(e) {
+              setStatus('Erro no servidor.', 'error');
+            }
+          };
+          reader.readAsText(xhr.response);
+          bar.style.width = '0%';
+        }
+      };
+
+      xhr.onerror = function() {
+        setStatus('Falha na conexão.', 'error');
+        bar.style.width = '0%';
+      };
+
+      xhr.send(formData);
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('hover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('hover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('hover');
+      const file = e.dataTransfer.files[0];
+      upload(file);
+    });
+    fileInput.addEventListener('change', () => upload(fileInput.files[0]));
+  </script>
+</body>
+</html>
